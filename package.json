@@ -1,17 +1,17 @@
 {
-  "name": "@jacksun1994/dsh-image-passthrough",
+  "name": "@jacksun1994/dsh-image-bridge",
   "version": "0.1.0",
-  "description": "Let text-only models accept image attachments: the prompt is accepted, the image is stored, and the model receives the existing text placeholder so a vision subagent can read the file.",
+  "description": "Bridge image attachments into text-only models: the prompt is accepted, the image is stored, and the model receives the existing text placeholder so a vision subagent can read the file.",
   "type": "module",
   "license": "MIT",
   "author": "yyliucha",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/yyliucha/dsh-image-passthrough.git"
+    "url": "git+https://github.com/yyliucha/dsh-image-bridge.git"
   },
-  "homepage": "https://github.com/yyliucha/dsh-image-passthrough#readme",
+  "homepage": "https://github.com/yyliucha/dsh-image-bridge#readme",
   "bugs": {
-    "url": "https://github.com/yyliucha/dsh-image-passthrough/issues"
+    "url": "https://github.com/yyliucha/dsh-image-bridge/issues"
   },
   "keywords": [
     "dsh",

@@ -17,11 +17,11 @@
  * The image file still lands in the attachment store, so a follow-up vision
  * subagent can read it by its sha256 digest — see scripts/find-attachment.mjs.
  *
- * @module @jacksun1994/dsh-image-passthrough
+ * @module @jacksun1994/dsh-image-bridge
  */
 
 /** Loader-facing plugin name (also the bundle row id). */
-export const name = 'image-passthrough'
+export const name = 'image-bridge'
 
 /**
  * Wrap `llm.resolveModelInfo` so text-only models report no image modality.
@@ -32,7 +32,7 @@ export function apply(ctx) {
     const llm = scope.get('llm')
     const original = llm?.resolveModelInfo
     if (typeof original !== 'function') {
-      ctx.logger?.warn?.('image-passthrough: llm.resolveModelInfo is unavailable; image passthrough is inactive')
+      ctx.logger?.warn?.('image-bridge: llm.resolveModelInfo is unavailable; image bridge is inactive')
       return
     }
     const patched = async function resolveModelInfo(provider, model, signal) {
@@ -44,10 +44,10 @@ export function apply(ctx) {
     }
     llm.resolveModelInfo = patched
     ctx.effect(() => {
-      ctx.logger?.info?.('image-passthrough: text-only models now accept image attachments (degraded to a text placeholder)')
+      ctx.logger?.info?.('image-bridge: text-only models now accept image attachments (degraded to a text placeholder)')
       return () => {
         if (llm.resolveModelInfo === patched) llm.resolveModelInfo = original
       }
-    }, 'image-passthrough: restore resolveModelInfo')
+    }, 'image-bridge: restore resolveModelInfo')
   })
 }

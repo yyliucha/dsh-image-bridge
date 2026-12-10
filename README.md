@@ -1,4 +1,4 @@
-# @jacksun1994/dsh-image-passthrough
+# @jacksun1994/dsh-image-bridge
 
 让**纯文本模型**（例如 `deepseek-v4-pro`）也能接收图片附件：图片照常落盘，模型收到 DSH 内置的文本占位（含附件 sha256 摘要），随后可用视觉子代理（如 `deepseek-flash`）读取该文件识别。
 
@@ -26,10 +26,10 @@ DSH 在 `SessionController.prompt` 里检查当前模型的 `inputModalities`：
 
 ```powershell
 # 本地开发安装（源码目录，改动即时生效）
-plugin_manager install_bundle target: F:\dsh\plugins\dsh-image-passthrough
+plugin_manager install_bundle target: F:\dsh\plugins\dsh-image-bridge
 
 # 或 npm 版本
-plugin_manager install_bundle target: @jacksun1994/dsh-image-passthrough@0.1.0
+plugin_manager install_bundle target: @jacksun1994/dsh-image-bridge@0.1.0
 ```
 
 装完无需重启宿主（宿主半边热更）；若界面无变化，执行「应用 → 重新加载界面」。
