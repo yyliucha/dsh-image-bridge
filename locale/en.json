@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Image Bridge",
+    "description": "Bridge image attachments into text-only models: the prompt is accepted, the image is stored, and the model receives the existing text placeholder so a vision subagent can read the file."
+  }
+}
