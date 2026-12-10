@@ -1,0 +1,42 @@
+{
+  "name": "@jacksun1994/dsh-image-passthrough",
+  "version": "0.1.0",
+  "description": "Let text-only models accept image attachments: the prompt is accepted, the image is stored, and the model receives the existing text placeholder so a vision subagent can read the file.",
+  "type": "module",
+  "license": "MIT",
+  "author": "yyliucha",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yyliucha/dsh-image-passthrough.git"
+  },
+  "homepage": "https://github.com/yyliucha/dsh-image-passthrough#readme",
+  "bugs": {
+    "url": "https://github.com/yyliucha/dsh-image-passthrough/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "image",
+    "attachment"
+  ],
+  "exports": {
+    ".": "./index.js"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "scripts/*.mjs",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" }
+  }
+}
