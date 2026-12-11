@@ -1,26 +1,41 @@
 # @jacksun1994/dsh-image-bridge
 
-让**纯文本模型**（例如 `deepseek-v4-pro`）也能接收图片附件：图片照常落盘，模型收到 DSH 内置的文本占位（含附件 sha256 摘要），随后可用视觉子代理（如 `deepseek-flash`）读取该文件识别。
+让**纯文本模型**（例如 `deepseek-v4-pro`）也能接收图片附件：图片照常落盘，模型收到的占位符自带**完整 sha256、本地只读路径、消息内序号**，图片与所属会话/消息一一绑定，视觉子代理（如 `deepseek-flash`）按路径精确识别，不会串图。
 
 ## 它解决什么
 
+### 问题一：纯文本模型发图被拒
+
 DSH 在 `SessionController.prompt` 里检查当前模型的 `inputModalities`：模型没有声明 `image` 时，带图片的 prompt 会直接被拒（提示「当前模型不支持图片，请切换支持图片的模型」），附件不会落盘。
-
-但 DSH 的请求构造其实**已经内置降级**：模型只接受文本时，图片会被替换为
-
-```
-[image omitted because this model accepts text only; attachment sha256:1a2b3c4d]
-```
-
-只是永远走不到——校验先拦截了。
 
 本插件把**纯文本模型**的 `inputModalities` 报告为 `undefined`（"不声明"）：
 
 - `SessionController.prompt` 的校验看到 `undefined` → 不拦 → 附件正常受理、落盘；
-- 请求构造看到"不支持图片" → 走既有降级 → 模型收到文本占位 + sha 摘要；
 - 真正支持图片的模型（`deepseek-flash`）不受影响。
 
-于是「贴图 → 发送」可以在 pro 会话里完成，再由主模型用 sha 摘要定位文件，交给视觉子代理识别。
+### 问题二：多会话发图时"把所有的图片一起识别"
+
+DSH 对纯文本模型的内置降级占位符只有 8 位摘要、没有路径、没有会话/消息信息：
+
+```
+[image omitted because this model accepts text only; attachment sha256:5c842cbb]
+```
+
+而所有会话的图片都落在同一个全局目录 `~/.dsh/attachments/v1/objects/`。模型想看图时只能拿着 8 位摘要去这个目录里搜——几个会话同时传截图时，很容易把别的会话、别的轮次的图也搜出来，一起交给视觉子代理识别，于是分不清"这个问题对应哪张图"。
+
+本插件在请求发往模型前，把占位符升级为自带完整身份的文本块（仍在该图片所属的消息内）：
+
+```
+[图片附件(本条消息第1张,共1张): sha256:5c842cbb…（完整64位）; 本地只读副本: "C:\Users\…\.dsh\attachments\v1\objects\5c\5c842cbb…"。查看图片内容时,请用 read_image 读取上述路径(可交给视觉子代理识别);不要到附件目录里搜索其他文件,不要与其他会话或其他消息的图片混淆。]
+```
+
+效果：
+
+- **图片与消息天然绑定**：文本块就在它所属的消息里，会话 A 的模型只会看到会话 A 的图路径；
+- **模型不用再搜全局目录**：精确路径直接给出，串图从机制上根除；
+- **多图消息可区分**：带"本条消息第 N 张（共 M 张）"序号；
+- **界面与历史不变**：会话里存的仍是图片块，缩略图照常显示；只有发往模型的请求文本被增强；
+- **真视觉模型不受影响**：`deepseek-flash` 等声明了 `image` 模态的模型照旧收到真实图片。
 
 ## 安装
 
@@ -29,7 +44,7 @@ DSH 在 `SessionController.prompt` 里检查当前模型的 `inputModalities`：
 plugin_manager install_bundle target: F:\dsh\plugins\dsh-image-bridge
 
 # 或 npm 版本
-plugin_manager install_bundle target: @jacksun1994/dsh-image-bridge@0.1.0
+plugin_manager install_bundle target: @jacksun1994/dsh-image-bridge@0.2.0
 ```
 
 装完无需重启宿主（宿主半边热更）；若界面无变化，执行「应用 → 重新加载界面」。
@@ -37,22 +52,19 @@ plugin_manager install_bundle target: @jacksun1994/dsh-image-bridge@0.1.0
 ## 用法
 
 1. 在 pro 会话里直接拖入/粘贴图片，点发送——不再被"当前模型不支持图片"拦住；
-2. 模型收到的消息里会出现 `attachment sha256:<前 8 位>` 占位；
-3. 用附带的脚本把摘要还原成文件路径：
+2. 模型收到的消息里会出现带**完整 sha256 + 本地路径 + 序号**的图片占位文本；
+3. 模型需要识别图片时，直接把占位文本里的路径交给视觉子代理（`subagent` 指定 `deepseek-flash`）用 `read_image` 读取即可，无需再去目录里搜索。
 
-   ```powershell
-   node scripts/find-attachment.mjs 1a2b3c4d
-   # → C:\Users\<you>\.dsh\attachments\v1\objects\1a\1a2b3c4d...
-   ```
+## 附带的查找脚本
 
-4. 之后让视觉子代理（`subagent` 指定 `deepseek-flash`）用 `read_image` 读取该路径即可识别图片内容。
+`scripts/find-attachment.mjs <sha256前缀>` 仍可用于把摘要还原成文件路径（按前缀匹配、取最新）。占位符已自带路径后，正常流程不再需要它，保留作为兜底工具。
 
 ## 注意
 
-- 插件只改 `llm.resolveModelInfo` 对外的能力报告，不动核心代码；DSH 升级后继续生效。
+- 插件只改 `llm` 服务对外两处行为（`resolveModelInfo` 的模态报告、请求流 `streamWithRegistration` 的占位符增强），不动核心代码；若 DSH 升级导致接口变化，插件会检测并优雅降级（回到 DSH 内置行为，不影响发消息）。
 - 纯 host 半边，没有界面改动。
+- 模型选择器可能因此把纯文本模型也标成"可发图"，这是预期行为（发送链路已改为"受理 + 占位符增强"）。
 - 若 DSH 未来移除图片降级逻辑，纯文本模型会真正收到 image 内容并可能报错——届时本插件应停用。
-- 模型选择器可能因此把纯文本模型也标成"可发图"，这是预期行为（发送链路已改为"受理 + 降级"）。
 
 ## 许可
 

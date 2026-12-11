@@ -1,7 +1,7 @@
 {
   "name": "@jacksun1994/dsh-image-bridge",
-  "version": "0.1.4",
-  "description": "图片桥：给纯文本模型架设图片通道——图片附件正常接收与落盘，模型收到文本占位，配合视觉子代理识别图片。 / Bridge image attachments into text-only models: the prompt is accepted, the image is stored, and the model receives the existing text placeholder so a vision subagent can read the file.",
+  "version": "0.2.0",
+  "description": "图片桥：给纯文本模型架设图片通道——图片正常落盘，占位符自带完整 sha256、本地路径与消息内序号，图片与所属会话/消息一一绑定，视觉子代理按路径精确识别。 / Bridge image attachments into text-only models: the prompt is accepted, and the placeholder carries the full sha256, local path and per-message ordinal so each image stays bound to its own session and message.",
   "type": "module",
   "license": "MIT",
   "author": "yyliucha",
@@ -26,6 +26,7 @@
   },
   "files": [
     "index.js",
+    "lib/*.js",
     "cordis.patch.yml",
     "scripts/*.mjs",
     "locale/*.json",
