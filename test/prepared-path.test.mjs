@@ -1,9 +1,10 @@
-// rc.5 时序回归测试:agent-loop 先 prepareCall(此时 adapter 尚未被插件惰性
+// rc.5 / 0.3.0-rc.2 时序回归测试:agent-loop 先 prepareCall(此时 adapter 尚未被插件惰性
 // patch)再调 preparedCall.stream(options)。prepared 快照里的 modelInfo 是
 // prepareCall 时捕获的 text-only 值;插件必须在 streamWithRegistration 层
 // 修正该快照,否则白名单模型的图片块会被运行时投影降级成摘要文本。
 //
-// 对照安装版(dsh 0.2.2-rc.5 / DSH NEXT 2.0.24-next)调用链:
+// 对照安装版(dsh 0.2.2-rc.5 / DSH NEXT 2.0.24-next)与 npm 发布包
+// (dsh 0.3.0-rc.2)调用链(两条版本线一致):
 //   dsh-agent-loop agent.ts: preparedCall = llm.prepareCall(config, signal)
 //     -> LlmRuntime.prepareCall -> registration.adapter.prepareCall(...)
 //     -> normalizeModelInfo(adapterCall.model) 存入冻结快照

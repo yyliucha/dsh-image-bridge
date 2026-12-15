@@ -4,7 +4,7 @@
 
 0.3.0 起新增**视觉白名单**：把被官方模型清单降级的视觉模型（典型 `deepseek-flash`）的图像输入能力**恢复回来**——子会话不再报「模型不支持图像输入 / cannot read … does not declare image input」，`read_image` 可用，发图直通模型。
 
-**兼容版本**：0.3.1 起声明 `engines.dsh >= 0.2.2-rc.5`（对照 DSH NEXT 2.0.24-next 安装版逐项核实：`resolveModelInfo` / `streamWithRegistration` / 适配器 `prepareCall`·`request` / `attachments.imageHostPath` 均与该版签名一致）。更老的 DSH 上安装会被版本兼容检查拦下（需要显式版本豁免，不建议）。
+**兼容版本**：0.3.2 起声明 `engines.dsh >=0.2.2-rc.5 <0.4.0-0`。0.2.x 侧对照 DSH NEXT 2.0.24-next 安装版、0.3.x 侧对照 `@deepseek-ai/dsh-*@0.3.0-rc.2` 发布包逐项核实：`resolveModelInfo` / `streamWithRegistration` / 适配器 `prepareCall`·`request` / `attachments.imageHostPath` 两条版本线签名一致，0.3.0-rc.2 的受理闸、请求投影、图片编码判定均与 0.2.2-rc.5 相同（`read_image` 的拒绝错误码在 0.3.x 改名为 `MODEL_DOES_NOT_SUPPORT_IMAGES`，闸门逻辑不变）。范围外的 DSH 安装会被版本兼容检查拦下（需要显式版本豁免，不建议）。
 
 ## 它解决什么
 
@@ -46,7 +46,7 @@ DSH 对纯文本模型的内置降级占位符只有 8 位摘要、没有路径�
 
 1. DSH 内置目录声明 `deepseek-flash` 为 `inputModalities: ['text','image']`；
 2. 但官方 `GET /models` 清单若不返回 `input_modalities` 字段，DSH 的清单解码器按**缺省 `['text']`** 处理，并用清单事实**覆盖**内置声明 → 运行时 `deepseek-flash` 变成纯文本模型；
-3. 于是 `read_image` 工具的路由闸（`assertImageCapableRoute`）每次都抛 `IMAGE_UNSUPPORTED_MODEL`（`cannot read …: model … does not declare image input`），子会话只能转 OCR 等备用方案。
+3. 于是 `read_image` 工具的路由闸（`assertImageCapableRoute`）每次都抛 `IMAGE_UNSUPPORTED_MODEL`（DSH 0.2.x；0.3.x 起改名为 `MODEL_DOES_NOT_SUPPORT_IMAGES`，闸门不变；`cannot read …: model … does not declare image input`），子会话只能转 OCR 等备用方案。
 
 **修复（视觉白名单 `visionModels`，默认 `['deepseek-flash']`）**，对白名单模型端到端恢复图像输入：
 
@@ -91,6 +91,8 @@ plugin_manager install_bundle target: @jacksun1994/dsh-image-bridge@0.3.0
 
 - 插件只改 `llm` 服务对外行为（`resolveModelInfo` 的模态报告、请求流 `streamWithRegistration` 的占位符增强）以及白名单模型对应的 DeepSeek 适配器两个方法（`prepareCall`、`request`），均带检测与优雅降级：接口变化时插件自动回到 DSH 内置行为，不影响发消息。
 - 0.3.1 修复：DSH 2.0.24+ 的 agent 循环在请求发流**之前**就完成 `prepareCall`，prepared 快照里存的是补丁生效前的纯文本模态，运行时投影会据此把白名单模型的图片降级成摘要；0.3.1 在 `streamWithRegistration` 层修正该快照，白名单发图在 prepared 与 plain 两条路径上都直达模型。
+- 0.3.2 声明兼容 DSH 0.3.0-rc.2（对照发布包源码核实，依赖 API 两条版本线一致），`engines.dsh` 收紧为 `<0.4.0-0`，避免未来大版本盲目放行。
+- 注意：npm 上另有一个**无 scope 的同名市场插件** `dsh-image-bridge`（描述为「Read images through a dedicated vision subagent…」），与本包（`@jacksun1994/dsh-image-bridge`）无关；它在 DSH 0.3.x 上要用其 0.2.7+（engines 放宽到 `<0.4.0-0`），或直接换装本包。
 - 白名单视觉恢复假设官方 API 确实支持该模型的图像输入（`deepseek-flash` 官方文档已声明原生多模态）；若某个白名单模型实际不支持图像，带图请求会得到 API 侧报错——把它从 `visionModels` 里移除即可回到占位符模式。
 - 模型选择器可能因此把纯文本模型也标成"可发图"，这是预期行为（发送链路已改为"受理 + 占位符增强"）。
 - 若 DSH 未来移除图片降级逻辑，纯文本模型会真正收到 image 内容并可能报错——届时本插件应停用。

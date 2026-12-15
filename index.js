@@ -33,7 +33,9 @@
  * listing omits `input_modalities` and the listing decoder then defaults it
  * to `['text']`, REPLACING the built-in entry. The model runs as text-only:
  * its images are degraded and `read_image` refuses every call with
- * `IMAGE_UNSUPPORTED_MODEL`. For each whitelisted model id this plugin
+ * `IMAGE_UNSUPPORTED_MODEL` (DSH 0.2.x) / `MODEL_DOES_NOT_SUPPORT_IMAGES`
+ * (DSH 0.3.x; the error code was renamed, the gate is unchanged). For each
+ * whitelisted model id this plugin
  * restores the `image` modality end to end:
  *
  * - `llm.resolveModelInfo` reports `['text', 'image']`, which admits image

@@ -1,6 +1,6 @@
 {
   "name": "@jacksun1994/dsh-image-bridge",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "图片桥：给纯文本模型架设图片通道——图片正常落盘，占位符自带完整 sha256、本地路径与消息内序号，图片与所属会话/消息一一绑定；并可恢复被官方模型清单降级的视觉模型（如 deepseek-flash）的图像输入能力，让子会话真正读到图片。 / Bridge image attachments into text-only models with path-carrying placeholders, and restore image input for vision models (e.g. deepseek-flash) whose capability the official model listing drops.",
   "type": "module",
   "license": "MIT",
@@ -37,7 +37,7 @@
     "@deepseek-ai/schemastery": "3.18.6-alpha.2"
   },
   "engines": {
-    "dsh": ">=0.2.2-rc.5"
+    "dsh": ">=0.2.2-rc.5 <0.4.0-0"
   },
   "scripts": {
     "test": "node --test"
