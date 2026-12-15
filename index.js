@@ -45,6 +45,13 @@
  *   `connection.models` entry claiming image input so `prepareImages` encodes
  *   them instead of throwing `UNSUPPORTED_CONTENT`.
  *
+ * Prepared-call timing (0.3.1): in DSH 2.0.24+ the agent loop resolves
+ * `llm.prepareCall` BEFORE the request stream runs, so the prepared snapshot
+ * may carry the text-only model info captured before this plugin's lazy
+ * adapter patch took effect. The runtime projection reads that snapshot's
+ * `modelInfo`; `streamWithRegistration` therefore corrects it for whitelisted
+ * routes, so image blocks survive on the prepared path too.
+ *
  * Models outside the whitelist keep the existing text-only bridge behavior,
  * and models that already declare image input are never touched.
  *
@@ -220,11 +227,20 @@ export function apply(ctx, config) {
 
     const patchedStream = async function* streamWithRegistration(options, prepared) {
       let rewritten = options
+      let nextPrepared = prepared
       try {
         if (isVisionWhitelisted(whitelist, options?.provider, options?.model)) {
           // Whitelisted vision route: keep image blocks, restore the adapter
           // facts so the blocks survive projection and encoding.
           patchAdapterForVision(this, options.provider, options.model)
+          // DSH 2.0.24+ (dsh-llm 0.2.2-rc.5): the agent loop prepares the call
+          // BEFORE this hook runs, so a prepared snapshot may still carry the
+          // text-only modelInfo captured before the adapter was patched. The
+          // runtime request projection reads `prepared.modelInfo`; correct
+          // that snapshot here instead of letting the image blocks degrade.
+          if (prepared && declaresTextOnly(prepared.modelInfo)) {
+            nextPrepared = { ...prepared, modelInfo: withVisionClaim(prepared.modelInfo) }
+          }
         } else {
           const messages = options?.messages
           const hasImage = Array.isArray(messages) && messages.some((message) =>
@@ -237,7 +253,7 @@ export function apply(ctx, config) {
       } catch (error) {
         ctx.logger?.warn?.('image-bridge: placeholder upgrade failed; using the DSH default placeholder', error)
       }
-      yield* originalStream.call(this, rewritten, prepared)
+      yield* originalStream.call(this, rewritten, nextPrepared)
     }
     llm.streamWithRegistration = patchedStream
     ctx.effect(() => {
