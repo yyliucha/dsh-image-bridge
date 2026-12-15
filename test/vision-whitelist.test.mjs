@@ -6,6 +6,7 @@ import {
   declaresTextOnly,
   isVisionWhitelisted,
   normalizeWhitelist,
+  VISION_DESC_TAG,
   withVisionClaim,
 } from '../lib/vision-whitelist.js'
 
@@ -39,6 +40,24 @@ test('withVisionClaim copies the info and claims image input', () => {
   assert.equal(claimed.name, 'M')
   assert.equal(withVisionClaim(undefined), undefined)
   assert.equal(withVisionClaim(null), null)
+})
+
+test('withVisionClaim tags the description so listings expose the capability', () => {
+  const untagged = withVisionClaim({ id: 'm', inputModalities: ['text'] })
+  assert.equal(untagged.description, VISION_DESC_TAG)
+
+  const tagged = withVisionClaim({ id: 'm', inputModalities: ['text'], description: '快速模型' })
+  assert.equal(tagged.description, `快速模型 ${VISION_DESC_TAG}`)
+
+  // idempotent: an existing tag is not appended twice
+  const again = withVisionClaim(tagged)
+  assert.deepEqual(again, tagged)
+  assert.equal(again.description, `快速模型 ${VISION_DESC_TAG}`)
+
+  // already-capable entries keep their modalities untouched
+  const capable = withVisionClaim({ id: 'm', inputModalities: ['text', 'image'] })
+  assert.deepEqual(capable.inputModalities, ['text', 'image'])
+  assert.equal(capable.description, VISION_DESC_TAG)
 })
 
 test('claimImageOnEntry only touches the named model and preserves capable entries', () => {

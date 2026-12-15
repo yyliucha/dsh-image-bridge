@@ -57,11 +57,32 @@
  * Models outside the whitelist keep the existing text-only bridge behavior,
  * and models that already declare image input are never touched.
  *
+ * Automatic vision reading (0.4.0+):
+ *
+ * Beyond restoring the whitelisted models' image capability, the plugin now
+ * actively routes the main model toward reading the picture:
+ *
+ * 1. every text-only image placeholder carries a strong instruction naming
+ *    the exact subagent route (provider + model resolved from the configured
+ *    whitelist at runtime), the `read_image` step, and hard prohibitions
+ *    against OCR and attachment-directory search — no user-side declaration
+ *    is needed;
+ * 2. `llm.listModels` (and therefore `list_subagent_models` output) advertises
+ *    the whitelisted models with `inputModalities` including `image` plus a
+ *    description tag, so the main model can discover the vision capability
+ *    on its own;
+ * 3. the plugin registers a native `vision_read_image` tool that reads a
+ *    local image path with the whitelisted vision model and returns plain
+ *    text — a deterministic call the main model can make instead of OCR.
+ *
  * @module @jacksun1994/dsh-image-bridge
  */
 
+import { readFile } from 'node:fs/promises'
 import z from '@deepseek-ai/schemastery'
 import { rewriteMessages } from './lib/rewrite-images.js'
+import { readVisionImage } from './lib/vision-read.js'
+import { buildVisionGuide, resolveVisionRoutes } from './lib/vision-route.js'
 import {
   claimImageOnModels,
   declaresTextOnly,
@@ -72,6 +93,9 @@ import {
 
 /** Loader-facing plugin name (also the bundle row id). */
 export const name = 'image-bridge'
+
+/** Native tool name offered to the main model for direct vision reading. */
+export const VISION_READ_TOOL = 'vision_read_image'
 
 /** Configuration: model ids (or `provider/model`) whose image input is restored. */
 export const Config = z.object({
@@ -87,11 +111,32 @@ export const Config = z.object({
 export function apply(ctx, config) {
   const whitelist = normalizeWhitelist(config?.visionModels)
 
-  ctx.inject(['llm'], (scope) => {
+  ctx.inject(['llm', 'tools'], (scope) => {
     const llm = scope.get('llm')
     if (!llm || typeof llm !== 'object') {
       ctx.logger?.warn?.('image-bridge: llm service is unavailable; image bridge is inactive')
       return
+    }
+    const tools = scope.get('tools')
+
+    // ---- 0. Vision route resolution: configured whitelist entries -> exact
+    // provider/model pairs the placeholder instruction and the native tool
+    // both name. Cached; a provider topology change re-resolves. ----
+    let visionRoutesPromise = null
+    const resolveVisionRoutesCached = (runtime) => {
+      if (visionRoutesPromise === null) {
+        visionRoutesPromise = resolveVisionRoutes(runtime, whitelist).catch((error) => {
+          ctx.logger?.warn?.('image-bridge: vision route resolution failed', error)
+          visionRoutesPromise = null
+          return null
+        })
+      }
+      return visionRoutesPromise
+    }
+    if (typeof ctx.on === 'function') {
+      ctx.on('llm/adapters-updated', () => {
+        visionRoutesPromise = null
+      })
     }
 
     // ---- 1. Text-only models report no image modality, so a prompt that
@@ -122,6 +167,31 @@ export function apply(ctx, config) {
           if (llm.resolveModelInfo === patchedResolve) llm.resolveModelInfo = originalResolve
         }
       }, 'image-bridge: restore resolveModelInfo')
+    }
+
+    // ---- 1b. Advertise the restored capability in model listings:
+    // `list_subagent_models` renders only id/name/description, and the main
+    // model uses that output to decide which child route can read images.
+    // Whitelisted entries therefore return with the image modality claimed
+    // plus a description tag naming the capability. ----
+    const originalListModels = llm.listModels
+    if (typeof originalListModels !== 'function') {
+      ctx.logger?.warn?.('image-bridge: llm.listModels is unavailable; subagent model listings will not advertise vision')
+    } else {
+      const patchedListModels = async function listModels(provider) {
+        const models = await originalListModels.call(this, provider)
+        if (!Array.isArray(models)) return models
+        return models.map((entry) => (entry && isVisionWhitelisted(whitelist, provider, entry.id)
+          ? withVisionClaim(entry)
+          : entry))
+      }
+      llm.listModels = patchedListModels
+      ctx.effect(() => {
+        ctx.logger?.info?.('image-bridge: model listings now advertise image input for whitelisted vision models')
+        return () => {
+          if (llm.listModels === patchedListModels) llm.listModels = originalListModels
+        }
+      }, 'image-bridge: restore listModels')
     }
 
     // ---- 2. Upgrade the text-only image placeholder before the request is
@@ -227,6 +297,64 @@ export function apply(ctx, config) {
       if (Object.keys(originals).length > 0) patchedAdapters.set(adapter, originals)
     }
 
+    // ---- 2.5. vision_read_image native tool: a deterministic way for the
+    // main model to read an image without OCR or subagent gymnastics. The
+    // request runs on the whitelisted vision route through the same LLM
+    // pipeline the plugin already restores. ----
+    let visionToolRegistered = false
+    if (tools && typeof tools.register === 'function') {
+      ctx.effect(() => {
+        const unregister = tools.register({
+          name: VISION_READ_TOOL,
+          description: '用白名单视觉模型(如 deepseek-flash)读取本地图片文件并返回其内容文字。'
+            + '当纯文本主模型收到图片附件占位符(含 sha256 与本地只读路径)时,直接调用本工具读取该路径即可获得图片文字内容,'
+            + '无需 OCR,也无需另开子会话。参数 path 取占位符中给出的本地只读副本路径(或任意本地图片 png/jpeg/webp/gif 的绝对路径);'
+            + 'prompt 可指定整理要求(逐字整理文字/描述布局等)。返回纯文本识别结果。',
+          parameters: {
+            path: {
+              type: 'string',
+              required: true,
+              description: '图片本地绝对路径。图片占位符中的"本地只读副本"路径即为本参数;也可传入任意本地图片文件的绝对路径。',
+            },
+            prompt: {
+              type: 'string',
+              description: '对图片内容的整理要求,如"逐字整理文字,表格保持行列结构"或"描述页面布局与问题现象"。缺省为逐字整理图片文字,无文字则描述内容与布局。',
+            },
+          },
+          output: {
+            schema: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['text'],
+              properties: { text: { type: 'string' } },
+            },
+            render: (_args, value) => [{ type: 'text', text: value.text }],
+          },
+          timeoutMs: 180000,
+          isConcurrencySafe: () => true,
+          async execute(args, exec) {
+            return readVisionImage({
+              readFile,
+              resolveRoutes: () => resolveVisionRoutesCached(llm),
+              attachments: scope.get('attachments'),
+              llm,
+            }, args, exec)
+          },
+        })
+        visionToolRegistered = true
+        return () => {
+          visionToolRegistered = false
+          unregister()
+        }
+      }, 'image-bridge: vision_read_image tool')
+    }
+
+    const visionGuideFor = async (runtime) => {
+      const routes = await resolveVisionRoutesCached(runtime)
+      if (!Array.isArray(routes)) return undefined
+      return buildVisionGuide(routes, visionToolRegistered ? VISION_READ_TOOL : undefined)
+    }
+
     const patchedStream = async function* streamWithRegistration(options, prepared) {
       let rewritten = options
       let nextPrepared = prepared
@@ -248,7 +376,8 @@ export function apply(ctx, config) {
           const hasImage = Array.isArray(messages) && messages.some((message) =>
             Array.isArray(message?.content) && message.content.some((block) => block?.type === 'image'))
           if (hasImage && !(await supportsImage(this, options.provider, options.model))) {
-            const next = rewriteMessages(messages, resolvePath)
+            const guide = await visionGuideFor(this)
+            const next = rewriteMessages(messages, resolvePath, guide)
             if (next !== null) rewritten = { ...options, messages: next }
           }
         }

@@ -1,4 +1,5 @@
-// 最小 cordis ctx 桩:effect 收集回调供显式触发,scope/inject 提供 runtime 服务。
+// 最小 cordis ctx 桩:inject 回调立即执行,effect 回调立即运行并收集其 cleanup
+// (与 cordis 语义一致),scope/inject 提供 runtime 服务。
 export function createHook(runtime, options = {}) {
   const effects = []
   const ctx = {
@@ -9,16 +10,16 @@ export function createHook(runtime, options = {}) {
       callback(scope)
     },
     effect: (callback, _label) => {
-      effects.push(callback)
+      const cleanup = callback()
+      effects.push(cleanup)
       return () => {
-        const index = effects.indexOf(callback)
+        const index = effects.indexOf(cleanup)
         if (index >= 0) effects.splice(index, 1)
       }
     },
     disposeEffects: () => {
-      // effect 回调自身返回清理函数
-      for (const callback of effects.splice(0)) {
-        const cleanup = callback()
+      // 按注册逆序执行 cleanup(与 cordis 一致)
+      for (const cleanup of effects.splice(0).reverse()) {
         if (typeof cleanup === 'function') cleanup()
       }
     },
