@@ -88,7 +88,7 @@ DSH 对纯文本模型的内置降级占位符只有 8 位摘要、没有路径�
 plugin_manager install_bundle target: F:\dsh\plugins\dsh-image-bridge
 
 # 或 npm 版本
-plugin_manager install_bundle target: @jacksun1994/dsh-image-bridge@0.4.0
+plugin_manager install_bundle target: @jacksun1994/dsh-image-bridge@0.4.1
 ```
 
 装完无需重启宿主（宿主半边热更）；若界面无变化，执行「应用 → 重新加载界面」。

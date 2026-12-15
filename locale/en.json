@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Image Bridge",
-    "description": "Bridge image attachments into text-only models with placeholders that carry the full sha256, local path and per-message ordinal; restore image input for vision models (e.g. deepseek-flash) whose capability the official model listing drops, so vision subagents can really read images."
+    "description": "Bridge image attachments into text-only models with placeholders that carry the full sha256, local path and per-message ordinal plus an automatic instruction to read the image through a vision subagent (OCR forbidden); restore image input for whitelisted vision models and advertise it in subagent model listings; register a native vision_read_image tool — no user-side declaration needed."
   }
 }

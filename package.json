@@ -1,6 +1,6 @@
 {
   "name": "@jacksun1994/dsh-image-bridge",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "图片桥：纯文本模型也能收图——占位符自带完整 sha256、本地路径与消息内序号，并自动注入「开 deepseek-flash 子会话读图、禁 OCR」的强指令；恢复被官方清单降级的视觉模型图像能力并在子代理模型清单中标注；内置 vision_read_image 工具直接读图。 / Bridge image attachments into text-only models with path-carrying placeholders plus automatic vision-reading instructions, restore image input for whitelisted vision models and advertise it in subagent model listings, and register a native vision_read_image tool.",
   "type": "module",
   "license": "MIT",
